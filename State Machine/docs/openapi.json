@@ -1,0 +1,255 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "State Machine API",
+    "version": "1.0.0",
+    "description": "Публикация версий схем, исполнение событий и независимые клиентские сессии."
+  },
+  "servers": [{ "url": "/api/v1" }],
+  "paths": {
+    "/schemas/active": {
+      "get": {
+        "operationId": "getActiveSchema",
+        "summary": "Получить активную версию",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Revision" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/schemas": {
+      "post": {
+        "operationId": "publishSchema",
+        "summary": "Опубликовать схему для будущих подключений",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["schema"],
+                "properties": { "schema": { "$ref": "#/components/schemas/MachineSchema" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Revision" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/sessions": {
+      "post": {
+        "operationId": "connect",
+        "summary": "Создать сессию на активной версии",
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Session" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/sessions/{sessionId}": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+      "get": {
+        "operationId": "getSession",
+        "summary": "Прочитать состояние сессии",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Session" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/events": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+      "post": {
+        "operationId": "dispatch",
+        "summary": "Обработать событие по схеме сессии",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EventInput" },
+              "examples": {
+                "submit": { "value": { "event": "submit", "payloadText": "{\"comment\":\"Проверить\"}" } },
+                "withoutPayload": { "value": { "event": "approve", "payloadText": "" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Снимок сразу после обработки. Последний элемент history содержит результат этой попытки, включая illegal и invalid-payload.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionAfterEvent" } } }
+          },
+          "404": { "$ref": "#/components/responses/Error" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/reconnect": {
+      "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+      "post": {
+        "operationId": "reconnect",
+        "summary": "Привязать ту же сессию к активной версии и сбросить прогресс",
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Session" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "SessionId": {
+        "name": "sessionId",
+        "in": "path",
+        "required": true,
+        "schema": { "$ref": "#/components/schemas/SessionId" }
+      }
+    },
+    "requestBodies": {
+      "Empty": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": { "type": "object", "maxProperties": 0 },
+            "example": {}
+          }
+        }
+      }
+    },
+    "responses": {
+      "Revision": {
+        "description": "Снимок версии схемы",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SchemaRevision" } } }
+      },
+      "Session": {
+        "description": "Снимок сессии. После подключения и переподключения stateId равен schema.initial, history пуст.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionSnapshot" } } }
+      },
+      "Error": {
+        "description": "Техническая ошибка. Для обработанных отказов события применяется успешный ответ со снимком.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "error": { "code": "SESSION_NOT_FOUND", "message": "Сессия не найдена." } }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "NonEmptyText": { "type": "string", "minLength": 1 },
+      "SessionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$" },
+      "Transition": {
+        "type": "object",
+        "required": ["event", "target"],
+        "properties": {
+          "event": { "$ref": "#/components/schemas/NonEmptyText" },
+          "target": { "$ref": "#/components/schemas/NonEmptyText" }
+        }
+      },
+      "MachineState": {
+        "type": "object",
+        "required": ["id", "label", "transitions"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/NonEmptyText" },
+          "label": { "$ref": "#/components/schemas/NonEmptyText" },
+          "transitions": {
+            "type": "array",
+            "description": "Имена событий уникальны в данном состоянии",
+            "items": { "$ref": "#/components/schemas/Transition" }
+          }
+        }
+      },
+      "MachineSchema": {
+        "type": "object",
+        "required": ["id", "title", "initial", "states"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/NonEmptyText" },
+          "title": { "$ref": "#/components/schemas/NonEmptyText" },
+          "initial": { "$ref": "#/components/schemas/NonEmptyText" },
+          "states": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/MachineState" }
+          }
+        },
+        "description": "Все строки схемы без внешних пробелов. ID состояний уникальны. Начальное состояние и все цели существуют в states."
+      },
+      "SchemaRevision": {
+        "type": "object",
+        "required": ["id", "number", "schema"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/NonEmptyText" },
+          "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "schema": { "$ref": "#/components/schemas/MachineSchema" }
+        }
+      },
+      "SessionSnapshot": {
+        "type": "object",
+        "required": ["id", "revision", "stateId", "history"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/SessionId" },
+          "revision": { "$ref": "#/components/schemas/SchemaRevision" },
+          "stateId": { "$ref": "#/components/schemas/NonEmptyText" },
+          "history": {
+            "type": "array",
+            "description": "Записи от старой к новой в порядке обработки",
+            "items": { "$ref": "#/components/schemas/EventResult" }
+          }
+        }
+      },
+      "SessionAfterEvent": {
+        "allOf": [
+          { "$ref": "#/components/schemas/SessionSnapshot" },
+          { "type": "object", "properties": { "history": { "type": "array", "minItems": 1 } } }
+        ]
+      },
+      "EventInput": {
+        "type": "object",
+        "required": ["event", "payloadText"],
+        "properties": {
+          "event": { "type": "string", "description": "Имя события до обрезки пробелов" },
+          "payloadText": { "type": "string", "description": "Исходный текст из поля payload. Пустая строка означает отсутствие данных." }
+        }
+      },
+      "EventResult": {
+        "type": "object",
+        "required": ["status", "event", "from", "rawPayload", "at"],
+        "properties": {
+          "status": { "enum": ["accepted", "illegal", "invalid-payload"] },
+          "event": { "type": "string" },
+          "from": { "$ref": "#/components/schemas/NonEmptyText" },
+          "to": { "$ref": "#/components/schemas/NonEmptyText" },
+          "rawPayload": { "type": "string" },
+          "at": { "type": "string", "format": "date-time", "pattern": "Z$" }
+        },
+        "if": { "properties": { "status": { "const": "accepted" } } },
+        "then": { "required": ["to"] },
+        "else": { "not": { "required": ["to"] } }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "$ref": "#/components/schemas/NonEmptyText" },
+              "message": { "$ref": "#/components/schemas/NonEmptyText" },
+              "path": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

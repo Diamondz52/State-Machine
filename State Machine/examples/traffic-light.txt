@@ -1,0 +1,22 @@
+{
+  "id": "traffic-light",
+  "title": "Светофор",
+  "initial": "red",
+  "states": [
+    {
+      "id": "red",
+      "label": "Красный",
+      "transitions": [{ "event": "tick", "target": "green" }]
+    },
+    {
+      "id": "green",
+      "label": "Зелёный",
+      "transitions": [{ "event": "tick", "target": "yellow" }]
+    },
+    {
+      "id": "yellow",
+      "label": "Жёлтый",
+      "transitions": [{ "event": "tick", "target": "red" }]
+    }
+  ]
+}

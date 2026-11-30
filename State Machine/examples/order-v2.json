@@ -1,0 +1,32 @@
+{
+  "id": "order-approval",
+  "title": "Согласование заявки",
+  "initial": "draft",
+  "states": [
+    {
+      "id": "draft",
+      "label": "Черновик",
+      "transitions": [
+        { "event": "submit", "target": "review" }
+      ]
+    },
+    {
+      "id": "review",
+      "label": "На проверке",
+      "transitions": [
+        { "event": "approve", "target": "approved" },
+        { "event": "revise", "target": "draft" },
+        { "event": "reject", "target": "rejected" }
+      ]
+    },
+    {
+      "id": "approved",
+      "label": "Согласовано",
+      "transitions": [
+        { "event": "archive", "target": "archived" }
+      ]
+    },
+    { "id": "rejected", "label": "Отклонено", "transitions": [] },
+    { "id": "archived", "label": "В архиве", "transitions": [] }
+  ]
+}

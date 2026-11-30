@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171c27">
+  <meta name="description" content="Исполнитель конечных автоматов с независимыми клиентами и версиями схем.">
+  <title>State Machine</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <strong class="brand">State Machine</strong>
+      <nav class="navigation" aria-label="Разделы">
+        <button type="button" data-view="runner" aria-current="page">Исполнитель</button>
+        <button type="button" data-view="admin">Управление схемами</button>
+      </nav>
+      <div class="active-version" role="status">Активная схема <code id="active-version">—</code></div>
+    </div>
+  </header>
+
+  <main class="workspace-content">
+    <p id="system-message" class="notice notice-error" role="status" hidden></p>
+    <p id="loading" class="notice" role="status">Загружаем схемы…</p>
+
+    <!-- Свой автомат и журнал у каждого клиента. При переключении меняется вся рабочая область. -->
+    <section id="runner-view" aria-labelledby="runner-title" hidden>
+      <div class="page-heading">
+        <h1 id="runner-title">Исполнитель</h1>
+        <button type="button" class="button button-secondary" id="new-client"><span aria-hidden="true">+</span> Новый клиент</button>
+      </div>
+
+      <div class="workbench">
+        <section class="connection-strip" aria-labelledby="clients-label">
+          <h2 id="clients-label">Подключения</h2>
+          <div id="clients-list" class="clients-list"></div>
+        </section>
+        <div class="session-bar">
+          <div class="session-info">
+            <strong id="session-name"></strong>
+            <span class="session-version-label">Версия клиента <code id="session-version"></code></span>
+            <span id="session-update" class="update-chip" role="status" hidden>Доступна новая версия</span>
+          </div>
+          <button type="button" class="button button-text" id="reload-client" title="Подключить клиента заново. Состояние и журнал будут сброшены.">Перезагрузить схему</button>
+        </div>
+
+        <div class="runner-grid">
+          <section class="graph-panel" aria-labelledby="map-title">
+            <div class="panel-header">
+              <div><h2 id="map-title">Карта состояний</h2><p id="map-subtitle"></p></div>
+              <span id="state-count" class="meta-value"></span>
+            </div>
+            <!-- Стрелки рисуются на Canvas. HTML-узлы остаются доступны для чтения. -->
+            <div id="graph-scroll" class="graph-scroll" tabindex="0" aria-label="Прокручиваемая карта состояний">
+              <div id="graph" class="graph">
+                <canvas id="graph-edges" aria-hidden="true"></canvas>
+                <div id="graph-nodes" class="graph-nodes" role="list" aria-label="Состояния и их переходы"></div>
+              </div>
+            </div>
+            <div class="graph-legend">
+              <span><i class="legend-current" aria-hidden="true"></i> Текущее</span>
+              <span><i class="legend-next" aria-hidden="true"></i> Доступно из текущего</span>
+              <span><i aria-hidden="true"></i> Остальные</span>
+            </div>
+          </section>
+
+          <section class="event-panel" aria-labelledby="event-title">
+            <div class="panel-header"><h2 id="event-title">Отправка события</h2></div>
+            <div class="event-body">
+              <div class="current-state">
+                <span>Текущее состояние</span>
+                <strong id="current-label"></strong>
+                <code id="current-id"></code>
+              </div>
+              <div class="available">
+                <div class="field-label">Доступные события <span id="event-count" class="count"></span></div>
+                <div id="available-events" class="event-options"></div>
+              </div>
+              <form id="event-form" autocomplete="off">
+                <label class="field-label" for="event-name">Имя события</label>
+                <input id="event-name" type="text" spellcheck="false" placeholder="Введите имя события">
+                <label class="field-label payload-label" for="event-payload">Payload <span>JSON, необязательно</span></label>
+                <textarea id="event-payload" rows="2" spellcheck="false" placeholder='{"comment": "Пример"}'></textarea>
+                <button id="send-event" type="submit" class="button button-primary send-button">Отправить событие</button>
+              </form>
+              <p id="event-result" class="notice event-result" role="status" hidden></p>
+            </div>
+          </section>
+        </div>
+
+        <section class="history-panel" aria-labelledby="history-title">
+          <div class="panel-header">
+            <h2 id="history-title">Журнал событий</h2>
+            <span id="history-count" class="meta-value" aria-label="Количество записей">0</span>
+          </div>
+          <p id="history-empty" class="history-empty">Событий пока нет.</p>
+          <div id="history-scroll" class="history-scroll" hidden>
+            <table>
+              <caption class="sr-only">Журнал выбранного клиента</caption>
+              <thead><tr><th scope="col">Время</th><th scope="col">Событие</th><th scope="col">Переход</th><th scope="col">Payload</th><th scope="col">Результат</th></tr></thead>
+              <tbody id="history-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Редактор отделён от активной схемы. Изменения становятся доступны после публикации. -->
+    <section id="admin-view" aria-labelledby="admin-title" hidden>
+      <div class="page-heading">
+        <h1 id="admin-title">Управление схемами</h1>
+      </div>
+      <div class="admin-grid">
+        <section class="editor-panel" aria-labelledby="editor-title">
+          <div class="panel-header">
+            <div><h2 id="editor-title">Редактор схемы</h2><p>Вставьте JSON или загрузите файл .json или .txt в UTF-8.</p></div>
+          </div>
+          <form id="schema-form" class="editor-body">
+            <div class="editor-toolbar">
+              <label class="button button-secondary file-label">Выбрать файл<input id="schema-file" type="file" accept=".json,.txt,application/json,text/plain"></label>
+              <button type="button" class="button button-secondary" id="load-example">Загрузить пример с архивом</button>
+            </div>
+            <label class="field-label editor-label" for="schema-text">JSON схемы</label>
+            <textarea id="schema-text" class="schema-editor" rows="18" spellcheck="false" wrap="off" aria-describedby="schema-result"></textarea>
+            <div class="editor-actions">
+              <button type="submit" class="button button-primary" id="publish-schema">Опубликовать схему</button>
+              <p id="schema-result" class="notice" role="status" hidden></p>
+            </div>
+          </form>
+        </section>
+        <section class="active-panel" aria-labelledby="active-title">
+          <div class="panel-header">
+            <h2 id="active-title">Активная схема</h2>
+            <code id="admin-version" class="meta-value"></code>
+          </div>
+          <div class="active-body">
+            <strong id="published-title"></strong>
+            <code id="published-id"></code>
+            <dl>
+              <div><dt>Начальное состояние</dt><dd><code id="published-initial"></code></dd></div>
+              <div><dt>Состояния</dt><dd id="published-count"></dd></div>
+            </dl>
+            <p class="publication-help">Публикация применяется к новым подключениям. Для открытого клиента нажмите «Перезагрузить схему» в исполнителе.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
