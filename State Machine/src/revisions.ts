@@ -90,7 +90,8 @@ export class ConnectionHub {
     return [...this.#clients.values()];
   }
 
-  // Меняем шаблон для будущих подключений. Экземпляры из #clients сохраняют свои версии.
+  // Поэтапная замена схемы (в задании — «душитель»).
+  // Новые подключения клонируют новый образец, старые экземпляры сохраняют свою ревизию.
   activate(revision: SchemaRevision): void {
     if (this.#active.id === revision.id) return;
     this.#active = revision;

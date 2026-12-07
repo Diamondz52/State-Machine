@@ -68,6 +68,8 @@ export class MachineApiError extends Error {
   }
 }
 
+// Адаптер HTTP API к тому же MachineGateway.
+// Внешние JSON-ответы проходят проверку перед передачей интерфейсу.
 export class HttpMachineGateway implements MachineGateway {
   #root: string;
 

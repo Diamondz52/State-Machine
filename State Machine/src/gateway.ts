@@ -14,6 +14,8 @@ export interface EventResponse {
   readonly result: EventResult;
 }
 
+// Целевой интерфейс GoF Adapter. UI использует один контракт для обоих источников.
+// Публичные методы асинхронны и возвращают снимки, пригодные для отображения.
 export interface MachineGateway {
   readActive(): Promise<SchemaRevision>;
   publish(schema: MachineSchema): Promise<SchemaRevision>;

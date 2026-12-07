@@ -12,12 +12,17 @@ export type EventResult = EventAttempt & (
   | { readonly status: 'illegal' | 'invalid-payload' }
 );
 
-// Прототип хранит настройки одной версии и создаёт независимый автомат для каждого клиента.
+// GoF Prototype. У версии есть готовый автомат-образец в начальном состоянии.
+// Хаб создаёт клиента, запрашивая копию этого образца.
 export class MachinePrototype {
-  constructor(private readonly revision: SchemaRevision) {}
+  readonly #template: StateMachine;
+
+  constructor(revision: SchemaRevision) {
+    this.#template = new StateMachine(revision);
+  }
 
   clone(): StateMachine {
-    return new StateMachine(this.revision);
+    return this.#template.clone();
   }
 }
 
@@ -41,7 +46,18 @@ export class StateMachine {
     return this.#history.slice();
   }
 
-  // Итератор отдаёт переходы текущего узла в порядке, заданном схемой.
+  // Копируем состояние существующего автомата и его журнал.
+  // Схема и записи журнала неизменяемы, массив журнала у копии собственный.
+  // У образца MachinePrototype журнал пуст, поэтому новые клиенты начинают с initial.
+  clone(): StateMachine {
+    const copy = new StateMachine(this.revision);
+    copy.#currentId = this.#currentId;
+    copy.#history = this.#history.slice();
+    return copy;
+  }
+
+  // GoF Iterator через протокол генераторов JavaScript.
+  // Каждый вызов создаёт независимый обход исходящих переходов текущего узла.
   *availableEvents(): IterableIterator<Transition> {
     yield* this.current.transitions;
   }

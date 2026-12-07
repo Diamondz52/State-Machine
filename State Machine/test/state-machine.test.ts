@@ -66,6 +66,25 @@ test('клоны независимо хранят состояние, пере�
   assert.equal(targetOf(first.history[1]), 'draft');
 });
 
+test('Prototype копирует существующий автомат с независимым продолжением истории', () => {
+  const original = new MachinePrototype(repositoryFor().seed).clone();
+  original.dispatch('submit', '{"comment":"Общая предыстория"}');
+  const copy = original.clone();
+  assert.notEqual(copy, original);
+  assert.equal(copy.revision, original.revision);
+  assert.equal(copy.current.id, 'review');
+  assert.deepEqual(copy.history, original.history);
+
+  copy.dispatch('reject');
+  original.dispatch('approve');
+  assert.equal(copy.current.id, 'rejected');
+  assert.equal(original.current.id, 'approved');
+  assert.equal(copy.history.length, 2);
+  assert.equal(original.history.length, 2);
+  assert.equal(copy.history[1].event, 'reject');
+  assert.equal(original.history[1].event, 'approve');
+});
+
 test('Illegal проверяется первым, payload имеет свою ошибку, а конечный узел отклоняет события', () => {
   const machine = new MachinePrototype(repositoryFor().seed).clone();
   assert.equal(machine.dispatch('approve', '{').status, 'illegal');

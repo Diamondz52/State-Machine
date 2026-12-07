@@ -25,6 +25,7 @@ const controls = {
   newClient: control('new-client', HTMLButtonElement),
   reloadClient: control('reload-client', HTMLButtonElement),
   sendEvent: control('send-event', HTMLButtonElement),
+  fillPayload: control('fill-payload', HTMLButtonElement),
   eventForm: control('event-form', HTMLFormElement),
   eventName: control('event-name', HTMLInputElement),
   eventPayload: control('event-payload', HTMLTextAreaElement),
@@ -33,6 +34,7 @@ const controls = {
   schemaText: control('schema-text', HTMLTextAreaElement),
   schemaResult: byId('schema-result'),
   publish: control('publish-schema', HTMLButtonElement),
+  validateSchema: control('validate-schema', HTMLButtonElement),
   loadExample: control('load-example', HTMLButtonElement),
   system: byId('system-message'),
 };
@@ -56,6 +58,8 @@ interface ViewClient {
 }
 
 const clients: ViewClient[] = [];
+// Observer: публикация активной версии уведомляет карточку схемы и подсказку клиента.
+const revisionUpdates = new EventTarget();
 let gateway: MachineGateway;
 let active: SchemaRevision;
 let selected: ViewClient;
@@ -130,14 +134,20 @@ function renderActive(): void {
   byId('published-id').textContent = schema.id;
   byId('published-initial').textContent = schema.initial;
   byId('published-count').textContent = String(schema.states.length);
-  byId('session-update').hidden = selected.session.revision.id === revision.id;
+}
+
+function renderSessionUpdate(): void {
+  const prompt = byId('session-update');
+  prompt.hidden = selected.session.revision.id === active.id;
+  prompt.textContent = `Доступна ${versionLabel(active)}. Примените её кнопкой перезагрузки.`;
 }
 
 function setActive(revision: SchemaRevision): void {
   if (gateway instanceof HttpMachineGateway && revision.number < active.number) return;
   activeRead++;
+  if (active.id === revision.id) return;
   active = revision;
-  renderActive();
+  revisionUpdates.dispatchEvent(new Event('change'));
 }
 
 // Поздний ответ старого запроса не должен затереть результат публикации или более свежего чтения.
@@ -147,8 +157,10 @@ async function synchronize(reportErrors = false): Promise<void> {
     const revision = await gateway.readActive();
     if (read !== activeRead) return;
     setActive(revision);
+    if (gateway instanceof HttpMachineGateway) connectionStatus('ready');
     if (reportErrors) notice(controls.system);
   } catch (error) {
+    if (gateway instanceof HttpMachineGateway && read === activeRead) connectionStatus('error', 'Нет связи с API');
     if (reportErrors && read === activeRead) notice(controls.system, 'error', errorMessage(error));
   }
 }
@@ -197,20 +209,62 @@ function renderMachine(): void {
   const firstEvent = available[0];
   controls.eventName.placeholder = firstEvent ? `Например, ${firstEvent.event}` : 'Введите имя события';
   const buttons = available.map(({ event, target }) => {
-    const button = makeElement('button', 'event-chip', event);
+    const button = makeElement('button', 'event-chip');
+    const targetLabel = schema.states.find(state => state.id === target)?.label ?? target;
+    button.append(makeElement('code', '', event), makeElement('small', '', targetLabel));
+    button.setAttribute('aria-label', event);
     button.type = 'button';
     button.disabled = runnerBusy;
     button.title = `${event} → ${target}`;
     button.addEventListener('click', () => {
       controls.eventName.value = event;
+      renderEventPreview();
       controls.eventName.focus();
     });
     return button;
   });
-  const empty = makeElement('span', 'muted', 'Исходящих событий нет.');
+  const empty = makeElement('span', 'muted', 'Исходящих событий нет. Можно перезапустить клиента кнопкой «Перезагрузить схему».');
   byId('available-events').replaceChildren(...(buttons.length ? buttons : [empty]));
   graph.render(schema, current);
   renderHistory(session.history);
+  renderEventPreview();
+}
+
+// Подсказка объясняет ожидаемый результат. Финальное решение принимает исполнитель или API.
+function renderEventPreview(): void {
+  const event = controls.eventName.value.trim();
+  const current = currentState(selected.session);
+  const transition = current.transitions.find(candidate => candidate.event === event);
+  const preview = byId('event-preview');
+  const payload = controls.eventPayload.value.trim();
+  let validPayload = true;
+  try {
+    if (payload) JSON.parse(payload);
+  } catch {
+    validPayload = false;
+  }
+  controls.eventName.setAttribute('aria-invalid', String(Boolean(event) && !transition));
+  controls.eventPayload.setAttribute('aria-invalid', String(!validPayload));
+  byId('payload-help').textContent = validPayload
+    ? 'Payload в JSON. Можно оставить пустым.'
+    : 'В JSON ошибка. Проверьте кавычки и скобки или очистите поле.';
+  preview.dataset.status = '';
+  if (!event) {
+    preview.textContent = 'Выберите событие выше или введите его имя.';
+  } else if (!transition) {
+    preview.dataset.status = 'invalid';
+    preview.textContent = `Событие «${event}» недоступно в ${current.id}. При отправке получите Illegal.`;
+  } else if (!validPayload) {
+    preview.dataset.status = 'invalid';
+    preview.textContent = 'Исправьте данные события. Сейчас отправка вернёт Invalid payload.';
+  } else {
+    const target = selected.session.revision.schema.states.find(state => state.id === transition.target);
+    preview.dataset.status = 'valid';
+    preview.textContent = `По этой схеме переход будет в «${target?.label ?? transition.target}».`;
+  }
+  for (const button of byId('available-events').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-label') === event));
+  }
 }
 
 function selectClient(client: ViewClient): void {
@@ -219,7 +273,7 @@ function selectClient(client: ViewClient): void {
   notice(controls.result);
   renderClients();
   renderMachine();
-  renderActive();
+  renderSessionUpdate();
 }
 
 function addClient(session: SessionSnapshot): void {
@@ -230,12 +284,14 @@ function addClient(session: SessionSnapshot): void {
 
 function setRunnerBusy(busy: boolean): void {
   runnerBusy = busy;
-  for (const button of [controls.newClient, controls.reloadClient, controls.sendEvent, ...navButtons,
+  for (const button of [controls.newClient, controls.reloadClient, controls.sendEvent, controls.fillPayload, ...navButtons,
     ...controls.clients.querySelectorAll('button'), ...byId('available-events').querySelectorAll('button')]) {
     button.disabled = busy;
   }
   controls.eventName.readOnly = busy;
   controls.eventPayload.readOnly = busy;
+  controls.eventForm.setAttribute('aria-busy', String(busy));
+  controls.sendEvent.textContent = busy ? 'Обрабатываем…' : 'Отправить событие';
 }
 
 async function runClientAction(action: () => Promise<void>): Promise<void> {
@@ -253,7 +309,7 @@ function replaceSession(session: SessionSnapshot): void {
   selected.needsSync = false;
   renderClients();
   renderMachine();
-  renderActive();
+  renderSessionUpdate();
 }
 
 async function recoverSession(error: unknown): Promise<void> {
@@ -275,18 +331,30 @@ async function recoverSession(error: unknown): Promise<void> {
 
 function setEditorBusy(busy: boolean): void {
   controls.publish.disabled = busy;
+  controls.validateSchema.disabled = busy;
   controls.schemaFile.disabled = busy;
   controls.loadExample.disabled = busy;
   controls.schemaText.readOnly = busy;
+  byId('schema-form').setAttribute('aria-busy', String(busy));
 }
 
 function bindControls(example: MachineSchema): void {
-  for (const button of navButtons) {
-    button.addEventListener('click', () => {
-      const view = button.dataset.view;
-      if (view === 'runner' || view === 'admin') openView(view);
-    });
-  }
+  controls.eventName.addEventListener('input', renderEventPreview);
+  controls.eventPayload.addEventListener('input', renderEventPreview);
+  controls.fillPayload.addEventListener('click', () => {
+    controls.eventPayload.value = JSON.stringify({ comment: 'На проверку' }, null, 2);
+    renderEventPreview();
+    controls.eventPayload.focus();
+  });
+  controls.validateSchema.addEventListener('click', () => {
+    try {
+      const schema = parseSchema(controls.schemaText.value);
+      notice(controls.schemaResult, 'success', `Схема «${schema.title}» корректна. Состояний — ${schema.states.length}. Теперь её можно опубликовать.`);
+    } catch (error) {
+      notice(controls.schemaResult, 'error', errorMessage(error));
+    }
+  });
+  controls.schemaText.addEventListener('input', () => notice(controls.schemaResult));
   controls.newClient.addEventListener('click', () => void runClientAction(async () => {
     try {
       addClient(await gateway.connect());
@@ -301,6 +369,7 @@ function bindControls(example: MachineSchema): void {
       const session = await gateway.reconnect(selected.session.id);
       replaceSession(session);
       controls.eventForm.reset();
+      renderEventPreview();
       notice(controls.result, 'success', `Клиент переподключён к ${versionLabel(session.revision)}. Журнал сброшен.`);
       notice(controls.system);
       void synchronize();
@@ -327,6 +396,7 @@ function bindControls(example: MachineSchema): void {
         if (result.status === 'accepted') {
           notice(controls.result, 'success', `Принято · ${result.from} → ${result.to}`);
           controls.eventForm.reset();
+          renderEventPreview();
         } else if (result.status === 'illegal') {
           const description = result.event ? `Событие «${result.event}» недоступно в ${result.from}.` : 'Укажите имя события.';
           notice(controls.result, 'error', `Illegal · ${description}`);
@@ -403,7 +473,9 @@ async function start(): Promise<void> {
   ]);
   let firstSession: SessionSnapshot;
   if (config) {
-    gateway = new HttpMachineGateway(new URL(config, window.location.href).href);
+    const address = new URL(config, window.location.href).href;
+    gateway = new HttpMachineGateway(address);
+    connectionStatus('pending', 'Подключаемся к API…');
     firstSession = await gateway.connect();
     const refresh = () => { if (!document.hidden) void synchronize(); };
     window.setInterval(refresh, 10_000);
@@ -431,16 +503,38 @@ async function start(): Promise<void> {
   }
   active = firstSession.revision;
   addClient(firstSession);
+  revisionUpdates.dispatchEvent(new Event('change'));
   controls.schemaText.value = JSON.stringify(active.schema, null, 2);
   bindControls(example);
   openView('runner');
+  for (const button of navButtons) button.disabled = false;
+  connectionStatus('ready');
   if (config) void synchronize();
 }
+
+function connectionStatus(status: 'pending' | 'ready' | 'error', label?: string): void {
+  const indicator = byId('connection-mode');
+  indicator.dataset.status = status;
+  indicator.textContent = label ?? (gateway instanceof HttpMachineGateway ? 'Серверный режим' : 'Локальный режим');
+}
+
+revisionUpdates.addEventListener('change', renderActive);
+revisionUpdates.addEventListener('change', renderSessionUpdate);
+
+for (const button of navButtons) {
+  button.addEventListener('click', () => {
+    const view = button.dataset.view;
+    if (view === 'runner' || view === 'admin') openView(view);
+  });
+}
+byId('retry-start').addEventListener('click', () => window.location.reload());
 
 try {
   await start();
 } catch (error) {
   notice(controls.system, 'error', `Не удалось запустить State Machine. ${errorMessage(error)}`);
+  connectionStatus('error', 'Ошибка подключения');
+  byId('retry-start').hidden = false;
 } finally {
   byId('loading').hidden = true;
 }

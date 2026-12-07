@@ -4,6 +4,15 @@ import type { Client } from './revisions.js';
 import { errorMessage } from './schema.js';
 import type { MachineSchema, SchemaRevision } from './schema.js';
 
+export class SessionNotFoundError extends Error {
+  constructor() {
+    super('Клиент отключён.');
+  }
+}
+
+// GoF Adapter (объектный адаптер).
+// Преобразует синхронные объекты ConnectionHub/StateMachine и числовые ID
+// в асинхронный MachineGateway со строковым ID и DTO SessionSnapshot.
 export class LocalGateway implements MachineGateway {
   #hub: ConnectionHub;
   readonly startupWarning?: string;
@@ -54,10 +63,11 @@ export class LocalGateway implements MachineGateway {
 
   #client(id: string): Client {
     const client = this.#hub.clients.find(candidate => String(candidate.id) === id);
-    if (!client) throw new Error('Клиент отключён.');
+    if (!client) throw new SessionNotFoundError();
     return client;
   }
 
+  // Место адаптации доменного объекта Client к данным для интерфейса.
   #snapshot({ id, machine }: Client): SessionSnapshot {
     return {
       id: String(id),

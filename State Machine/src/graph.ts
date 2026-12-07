@@ -12,7 +12,7 @@ interface Edge {
   index: number;
 }
 
-const nodeHeight = 62;
+const nodeHeight = 66;
 const rowHeight = 100;
 
 // Обход в ширину размещает узлы по числу переходов от начального состояния.
@@ -80,7 +80,7 @@ function edgePoints(from: Point, to: Point, nodeWidth: number): Edge['points'] {
 
 function drawEdge(context: CanvasRenderingContext2D, edge: Edge): void {
   const { points: [start, first, second, end], active } = edge;
-  const color = active ? '#244fc1' : '#707a8b';
+  const color = active ? '#bbafff' : '#7b8ba8';
   context.strokeStyle = color;
   context.fillStyle = color;
   context.lineWidth = active ? 2 : 1.35;
@@ -104,13 +104,13 @@ function drawLabel(context: CanvasRenderingContext2D, { points, event, active, i
   const x = (start.x + 3 * first.x + 3 * second.x + end.x) / 8;
   const y = (start.y + 3 * first.y + 3 * second.y + end.y) / 8 - 9 - index * 15;
   const caption = event.length > 15 ? `${event.slice(0, 14)}…` : event;
-  context.font = '11px Consolas, monospace';
+  context.font = '12px Consolas, monospace';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   const width = context.measureText(caption).width + 10;
-  context.fillStyle = '#f3f5f8';
-  context.fillRect(x - width / 2, y - 6, width, 12);
-  context.fillStyle = active ? '#19398d' : '#3b495e';
+  context.fillStyle = '#131e33';
+  context.fillRect(x - width / 2, y - 8, width, 16);
+  context.fillStyle = active ? '#ddd5ff' : '#b5c3da';
   context.fillText(caption, x, y);
 }
 
@@ -138,11 +138,11 @@ export class StateGraph {
     const { schema, current: { id: current, transitions } } = this.#model;
     const next = new Set(transitions.map(transition => transition.target));
     const columns = columnsFor(schema);
-    const nodeWidth = viewportWidth < 600 ? 108 : 128;
+    const nodeWidth = viewportWidth < 600 ? 124 : 136;
     const minimumWidth = columns.length * nodeWidth + (columns.length - 1) * 46 + 56;
     const width = Math.max(viewportWidth, minimumWidth);
     const rows = Math.max(...columns.map(column => column.length));
-    const height = Math.max(326, rows * rowHeight + 56);
+    const height = Math.max(390, rows * rowHeight + 66);
     const positions = new Map<string, Point>();
     const extraMargin = Math.min(32, (width - minimumWidth) / 5);
     const columnStep = (width - nodeWidth - 56 - 2 * extraMargin) / Math.max(1, columns.length - 1);
