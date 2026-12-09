@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Машина состояний</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div>
+        <p id="mode" class="mode"></p>
+        <h1>Машина состояний</h1>
+      </div>
+      <button id="start" type="button" class="primary">Новый процесс</button>
+    </header>
+
+    <div class="columns">
+      <!-- Панель текущего процесса. -->
+      <section class="panel" aria-labelledby="process-title">
+        <h2 id="process-title">Процесс</h2>
+        <label for="process">Выбранный процесс</label>
+        <select id="process"></select>
+
+        <dl class="stats">
+          <div><dt>ID состояния</dt><dd id="state-id">—</dd></div>
+          <div><dt>Версия схемы</dt><dd id="process-version">—</dd></div>
+        </dl>
+
+        <table>
+          <caption>Доступные переходы</caption>
+          <thead><tr><th scope="col">Событие</th><th scope="col">Целевое состояние</th></tr></thead>
+          <tbody id="transitions"></tbody>
+        </table>
+
+        <form id="event-form">
+          <label for="event">Имя события</label>
+          <div class="event-controls">
+            <input id="event" type="text" autocomplete="off" placeholder="Например, login">
+            <button type="submit" class="primary" id="send">Отправить</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Загрузка схемы для будущих процессов. -->
+      <section class="panel" aria-labelledby="schema-title">
+        <h2 id="schema-title">Схема</h2>
+        <p class="schema-version">Активная версия <strong id="active-version">—</strong></p>
+        <p>Новые процессы запускаются по активной схеме. Запущенные сохраняют свою версию.</p>
+        <label for="schema-file">Файл схемы (.txt)</label>
+        <input id="schema-file" type="file" accept=".txt,text/plain">
+        <button id="load-schema" type="button">Загрузить файл</button>
+
+        <div class="sample">
+          <button id="sample" type="button">Загрузить схему из примера 2</button>
+        </div>
+      </section>
+    </div>
+    <p id="feedback" role="status" aria-atomic="true"></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,64 @@
+/* Разметка страницы и общие цвета. */
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #17243b;
+  background: #edf2f8;
+  line-height: 1.5;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 62rem; margin: auto; padding: 3rem 1.25rem 1.25rem; }
+h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.2; }
+h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+p { margin: 0 0 1rem; }
+
+.page-header, .event-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.page-header { margin-bottom: 1.5rem; flex-wrap: wrap; }
+.mode { color: #425675; font-size: .875rem; margin-bottom: .35rem; }
+.columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+.panel { background: white; border: 1px solid #d5deeb; border-radius: .75rem; padding: 1.25rem; }
+
+/* Кнопки, выбор процесса и поля ввода. */
+label { display: block; font-size: .875rem; font-weight: 650; margin-bottom: .35rem; }
+button, select, input {
+  border: 1px solid #aebbd0;
+  border-radius: .4rem;
+  color: inherit;
+  font: inherit;
+  min-height: 2.75rem;
+}
+button { padding: .5rem .85rem; background: #f7f9fc; font-weight: 650; cursor: pointer; }
+.primary { color: white; background: #244ba7; border-color: #244ba7; }
+button:hover:enabled { filter: brightness(.92); }
+:disabled { opacity: .58; cursor: default; }
+:focus-visible { outline: 3px solid #527ee4; outline-offset: 3px; }
+select, input { width: 100%; padding: .45rem .65rem; background: white; }
+input[type="file"] { margin-bottom: .65rem; font-size: .875rem; }
+.event-controls input { min-width: 0; }
+
+/* Текущее состояние и таблица переходов. */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1rem 0; }
+.stats div, .schema-version { background: #eef3fb; padding: .65rem .8rem; border-radius: .4rem; overflow-wrap: anywhere; }
+dt { color: #425675; font-size: .875rem; }
+dd { margin: .15rem 0 0; font-size: 1.5rem; font-weight: 700; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 1.2rem; }
+caption { text-align: left; font-weight: 700; margin-bottom: .4rem; }
+th, td { padding: .45rem .35rem; text-align: left; border-bottom: 1px solid #d5deeb; overflow-wrap: anywhere; }
+th { font-size: .875rem; color: #425675; }
+td { font-family: 'Courier New', monospace; }
+.schema-version strong { margin-left: .4rem; }
+.sample { border-top: 1px solid #d5deeb; margin-top: 1rem; padding-top: 1rem; }
+#feedback { min-height: 1.5rem; margin: .8rem 0 0; color: #175c45; overflow-wrap: anywhere; }
+#feedback[data-error="true"] { color: #a32028; }
+
+@media (max-width: 43rem) {
+  main { padding-top: 1.5rem; }
+  .columns { grid-template-columns: 1fr; }
+}
